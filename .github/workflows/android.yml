@@ -37,6 +37,30 @@ jobs:
           python -m pip install --upgrade pip
           python -m pip install buildozer cython==0.29.36
 
+      - name: Exclude preview build tools
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import buildozer.targets.android as android
+
+          path = Path(android.__file__)
+          source = path.read_text()
+
+          old = "            build_tools_versions.append(parse(version))"
+          new = (
+              "            if not any(tag in version.lower() "
+              "for tag in ('rc', 'beta', 'alpha')):\n"
+              "                build_tools_versions.append(parse(version))"
+          )
+
+          if old not in source:
+              raise SystemExit("Could not locate Buildozer version selection code")
+
+          path.write_text(source.replace(old, new, 1))
+          print("Preview Android Build Tools excluded successfully")
+
+          PY
+
       - name: Build APK
         run: buildozer -v android debug
 
@@ -45,3 +69,4 @@ jobs:
         with:
           name: MyCalculator-APK
           path: bin/*.apk
+
