@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-22.04
+    timeout-minutes: 120
 
     steps:
       - name: Checkout project
@@ -26,27 +27,7 @@ jobs:
         with:
           python-version: "3.10"
 
-      - name: Install dependencies
-        
-      - name: Accept Android SDK licenses
-        run: |
-          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
-          SDKMANAGER=$(find "$SDK_ROOT" -name sdkmanager -type f | head -n 1)
-
-          if [ -z "$SDKMANAGER" ]; then
-            echo "sdkmanager not found"
-            exit 1
-          fi
-
-          yes | "$SDKMANAGER" --sdk_root="$SDK_ROOT" --licenses
-
-          BUILDOZER_SDK="$HOME/.buildozer/android/platform/android-sdk"
-          mkdir -p "$BUILDOZER_SDK/licenses"
-
-          if [ -d "$SDK_ROOT/licenses" ]; then
-            cp -R "$SDK_ROOT/licenses/." "$BUILDOZER_SDK/licenses/"
-          fi
-
+      - name: Install system dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y \
@@ -54,34 +35,13 @@ jobs:
             autoconf libtool pkg-config \
             zlib1g-dev libncurses-dev \
             libffi-dev libssl-dev cmake
+
+      - name: Install Buildozer
+        run: |
           python -m pip install --upgrade pip
           python -m pip install buildozer cython==0.29.36
 
-      - name: Exclude preview build tools
-        run: |
-          python - <<'PY'
-          from pathlib import Path
-          import buildozer.targets.android as android
-
-          path = Path(android.__file__)
-          source = path.read_text()
-
-          old = "            build_tools_versions.append(parse(version))"
-          new = (
-              "            if not any(tag in version.lower() "
-              "for tag in ('rc', 'beta', 'alpha')):\n"
-              "                build_tools_versions.append(parse(version))"
-          )
-
-          if old not in source:
-              raise SystemExit("Could not locate Buildozer version selection code")
-
-          path.write_text(source.replace(old, new, 1))
-          print("Preview Android Build Tools excluded successfully")
-
-          PY
-
-      - name: Build APK
+      - name: Build Android APK
         run: buildozer -v android debug
 
       - name: Upload APK
@@ -89,4 +49,4 @@ jobs:
         with:
           name: MyCalculator-APK
           path: bin/*.apk
-
+          if-no-files-found: error
